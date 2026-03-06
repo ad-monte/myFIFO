@@ -1,0 +1,46 @@
+// @lang=tda @ts=2
+//import proc_package::*;
+
+module properties_fifo#(
+    parameter int unsigned WIDTH,  
+    parameter int unsigned LENGTH 
+    )(read_clk, write_clk,rst,read_en,write_en,data_in, data_out, fifo_empty, fifo_full, READ_CONTROL_STATE, WRITE_CONTROL_STATE);
+
+input logic read_clk, write_clk, rst, read_en, write_en, fifo_empty, fifo_full;
+input logic [7:0] data_in, data_out;
+input logic [1:0] READ_CONTROL_STATE, WRITE_CONTROL_STATE;
+// sequence definition for SVA property
+
+`define true 1
+`include "tidal.sv"
+`begin_tda(ops)
+
+// sequence definition for TiDAL property
+
+property reset_prop;
+
+t ##0 rst == 1'b1 implies
+t ##1 READ_CONTROL_STATE == 0 and 
+t ##1 WRITE_CONTROL_STATE == 1;
+endproperty
+
+a1_reset: assert property (@(posedge read_clk) reset_prop);
+a2_reset: assert property (@(posedge write_clk) reset_prop);
+
+
+`end_tda
+endmodule
+
+bind my_fifo properties_fifo #(.WIDTH(16), .LENGTH(8)) inst_fifo_properties (
+        .read_clk(read_clk),
+        .write_clk(write_clk),
+        .rst(rst),
+        .read_en(read_en),
+        .write_en(write_en),
+        .data_in(data_in),
+        .data_out(data_out),
+        .fifo_empty(fifo_empty),
+        .fifo_full(fifo_full),
+        .READ_CONTROL_STATE(read_current_state), 
+        .WRITE_CONTROL_STATE(write_current_state) 
+);

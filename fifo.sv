@@ -5,8 +5,8 @@ The following description is based on the information described in https://www.t
 
 module my_fifo #(
 
-    parameter int unsigned WIDTH,
-    parameter int unsigned LENGTH
+    parameter int unsigned WIDTH = 16,
+    parameter int unsigned LENGTH = 8
 )(
     input logic read_clk, write_clk,
     input logic rst,
@@ -36,7 +36,7 @@ assign new_data_in = data_in;
 
 
 
-always_ff @( posedge read_clk ) begin : sequential_logic_read
+always_ff @( posedge read_clk or posedge rst ) begin : sequential_logic_read
     if (rst) begin
         current_pos_read <= 0;    
         read_current_state <= R_EMPTY;        
@@ -49,7 +49,7 @@ always_ff @( posedge read_clk ) begin : sequential_logic_read
     end    
 end
 
-always_ff @( posedge write_clk ) begin : sequential_logic_write
+always_ff @( posedge write_clk or posedge rst ) begin : sequential_logic_write
     if (rst) begin    
     current_pos_write <= '0;    
     write_current_state <= W_IDLE;

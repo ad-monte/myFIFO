@@ -1,0 +1,29 @@
+// @lang=vli @ts=2
+
+completeness my_fifo;
+disable iff: (rst);
+inputs: read_clk, write_clk,
+        rst,
+        read_en,
+        write_en,
+        data_in;
+
+determination_requirements:
+    determined (fifo_empty);
+    if (read_en) determined(fifo_empty); endif;
+    determined (fifo_full);
+    determined (data_out);
+    //if (read_en) determined(data_out); endif;    
+    //if (write_en) determined(fifo_full); endif;
+
+reset_property: 
+    sva/inst_fifo_properties/a_reset;
+    //sva/inst_fifo_properties/a2_reset;
+
+property_graph:
+    sva/inst_fifo_properties/a1_reset -> sva/inst_fifo_properties/no_pop_when_empty;
+    sva/inst_fifo_properties/a2_reset -> sva/inst_fifo_properties/no_push_when_full;
+
+
+
+end completeness;

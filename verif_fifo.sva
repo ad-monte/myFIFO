@@ -1,0 +1,155 @@
+// @lang=tda @ts=2
+//import proc_package::*;
+
+module properties_fifo#(
+    parameter int unsigned WIDTH = 16,  
+    parameter int unsigned LENGTH = 8 
+    )(read_clk, write_clk,rst,read_en,write_en,data_in, data_out, fifo_empty, fifo_full, 
+    read_current_state, write_current_state, current_pos_read, current_pos_write);
+
+input logic read_clk, write_clk, rst, read_en, write_en, fifo_empty, fifo_full;
+input logic [(WIDTH -1):0] data_in, data_out;
+input logic [1:0] read_current_state, write_current_state; 
+
+localparam int p_width = $clog2(LENGTH);
+input logic [(p_width-1):0] current_pos_read, current_pos_write;
+
+
+/* Properties to verify
+
+You can't read from an empty queue (Underflow).
+You can't write to a full fifo
+
+R1 No data loss
+R2 No data duplication
+R3 No reordering allowed
+R4 All data words accepted at the input are eventually received at the output
+*/
+
+sequence reset_sequence;
+rst == 1'b1;
+endsequence
+
+property reset;
+reset_sequence |->
+read_current_state == 0 and 
+write_current_state == 1
+endproperty
+
+property eventually_full;
+write_en [*(LENGTH+1)] and
+!read_en [*(LENGTH+1)] |=>
+##[LENGTH:$] fifo_full
+endproperty
+
+property eventually_empty; ///not completely correct because it is biased to when the fifo gets completely empty
+read_en [*(LENGTH+1)] and
+!write_en [*(LENGTH+1)] |=>
+##[1:$] fifo_empty
+endproperty
+
+property no_push_when_full; 
+fifo_full and 
+write_en == 1
+|=>
+current_pos_write != ($past(current_pos_write,1) + 1 ) // in conclusion it is better to evaluate with equal
+endproperty
+
+property no_pop_when_empty;
+/*
+I wrote this one as "the pointer remains the same" instead of "the pointer doesn't increase" compaired to the push
+It was giving a counter example of the reset being activated.(in TiDAL)
+*/ 
+fifo_empty and
+read_en == 1
+|=>
+current_pos_read == ($past(current_pos_read,1))
+endproperty
+
+property integrity; 
+//verif_fifo.sva:63:12 Local variable 'data' without assignment are not supported
+//only take one push and pop
+// need to implelemnt counter logic
+logic [(WIDTH -1):0] data; 
+
+write_en and 
+!fifo_full and
+!read_en
+|=>
+read_en ##1 data_out == $past(data_in,2);
+
+
+endproperty
+
+
+
+a_reset: assert property (@(posedge read_clk) reset);
+//a2_reset: assert property (@(posedge write_clk) reset_prop);
+a_efull: assert property (@(posedge write_clk) disable iff (rst) eventually_full);
+a_eempty: assert property (@(posedge read_clk) disable iff (rst) eventually_empty);
+a_npwf: assert property (@(posedge write_clk) disable iff (rst) no_push_when_full);
+a_nrwe: assert property (@(posedge read_clk) disable iff (rst) no_pop_when_empty);
+a_integrity: assert property (@(posedge read_clk) disable iff (rst) integrity); 
+
+
+// TiDAL is giving counter examples with reset signal. I even tried to set the sequence with reset = 0. 
+
+// `define true 1
+// `include "tidal.sv"
+// `begin_tda(ops)
+
+// // sequence definition for TiDAL property
+
+
+
+// sequence reset_sequence;
+// t ##0 rst == 1;
+// endsequence
+
+
+// property no_push_when_full; 
+// t ##0 fifo_full and 
+// t ##0 write_en == 1
+// implies
+// t ##1 current_pos_write != ($past(current_pos_write,1)+1) 
+// endproperty
+
+// property no_pop_when_empty;
+// /*
+// I wrote this one as the pointer remains the same instead of the pointer doesn't increase copared to the push
+// It was giving a counter example of the reset being activated. 
+// */ 
+// t ##0 fifo_empty and
+// t ##0 read_en == 1 and 
+// t ##0 rst == 0 and 
+// t ##1 rst == 0
+// implies
+// t ##1 current_pos_read == ($past(current_pos_read,1))
+// endproperty
+
+
+
+
+// `end_tda
+
+
+
+endmodule
+
+bind my_fifo properties_fifo #(.WIDTH(WIDTH), .LENGTH(LENGTH)) inst_fifo_properties (.*);
+
+// bind my_fifo properties_fifo #(.WIDTH(16), .LENGTH(8)) inst_fifo_properties (
+//         .read_clk(read_clk),
+//         .write_clk(write_clk),
+//         .rst(rst),
+//         .read_en(read_en),
+//         .write_en(write_en),
+//         .data_in(data_in),
+//         .data_out(data_out),
+//         .fifo_empty(fifo_empty),
+//         .fifo_full(fifo_full),
+//         .READ_CONTROL_STATE(read_current_state), 
+//         .WRITE_CONTROL_STATE(write_current_state),
+//         .current_pos_read(current_pos_read), 
+//         .current_pos_write(current_pos_write) 
+// );

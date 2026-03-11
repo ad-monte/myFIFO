@@ -2,8 +2,8 @@
 //import proc_package::*;
 
 module properties_fifo#(
-    parameter int unsigned WIDTH = 16,  
-    parameter int unsigned LENGTH = 8 
+    parameter int unsigned WIDTH,  
+    parameter int unsigned LENGTH 
     )(read_clk, write_clk,rst,read_en,write_en,data_in, data_out, fifo_empty, fifo_full, 
     read_current_state, write_current_state, current_pos_read, current_pos_write);
 
@@ -17,6 +17,10 @@ input logic [(p_width-1):0] current_pos_read, current_pos_write;
 
 /* Properties to verify
 
+implemented tracker and counter form 
+https://doi.org/10.48550/arXiv.1606.02347
+
+
 You can't read from an empty queue (Underflow).
 You can't write to a full fifo
 
@@ -25,6 +29,58 @@ R2 No data duplication
 R3 No reordering allowed
 R4 All data words accepted at the input are eventually received at the output
 */
+
+logic [WIDTH-1:0] d1;
+logic arbit_window, sampled_in_d1, sampled_out_d1, seen_read;
+
+assume property ($stable(d1));
+assign w_hsk = write_en && !fifo_full; //original w_req && w_ack; my equivalent to w_ack will be !full
+assign r_hsk = read_en && !fifo_empty; //original r_req && r_ack; r_ack will be !empty
+assign seen_d1 = (data_in == d1) && w_hsk && !sampled_in_d1 && arbit_window;
+assign incr = w_hsk && !sampled_in_d1;
+assign decr = r_hsk && !sampled_out_d1;
+
+always @(posedge write_clk or posedge rst) begin: write_tracker 
+    if (rst) begin
+    sampled_in_d1 <= 1'b0;
+    end else if (data_in==d1 && incr && arbit_window) begin
+     sampled_in_d1 <= 1'b1;
+    end
+end
+always @(posedge read_clk or posedge rst) begin: read_tracker
+    if (rst) begin
+    sampled_out_d1 <= 1'b0;
+    end else if (data_out==d1 && decr) begin
+     sampled_out_d1 <= 1'b1;
+    end
+end
+always @(posedge read_clk or posedge rst) begin : read_1clk_delay
+    if (rst) begin
+    seen_read <= 1'b0;
+    end else if (r_hsk) begin
+    seen_read <= 1'b1;
+    end
+end
+logic [(p_width +1) : 0] w_count, r_count, tracking_counter;
+always @(posedge write_clk or posedge rst) begin: write_counter
+    if (rst)begin
+    w_count <= '0;
+    end else begin
+    w_count <= w_count + incr;
+    end
+end
+always @(posedge read_clk or posedge rst) begin: read_counter
+    if (!rst) begin
+    r_count <= '0;
+    end else begin
+    r_count <= r_count + decr;
+    end
+end
+
+logic must_read;
+assign tracking_counter = w_count - r_count;
+assign must_read = tracking_counter==1 && sampled_in_d1 && decr;
+
 
 sequence reset_sequence;
 rst == 1'b1;
@@ -89,7 +145,8 @@ a_efull: assert property (@(posedge write_clk) disable iff (rst) eventually_full
 a_eempty: assert property (@(posedge read_clk) disable iff (rst) eventually_empty);
 a_npwf: assert property (@(posedge write_clk) disable iff (rst) no_push_when_full);
 a_nrwe: assert property (@(posedge read_clk) disable iff (rst) no_pop_when_empty);
-a_integrity: assert property (@(posedge read_clk) disable iff (rst) integrity); 
+//a_integrity: assert property (@(posedge read_clk) disable iff (rst) integrity); 
+a_integrity_paper: assert property (@(posedge read_clk) disable iff (rst) must_read |=> (data_out==d1)); //apparently there is a race condition in the design
 
 
 // TiDAL is giving counter examples with reset signal. I even tried to set the sequence with reset = 0. 

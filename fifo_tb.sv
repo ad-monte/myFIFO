@@ -2,7 +2,7 @@
 
 module fifo_tb;
 
-// Clock period definitions
+// Clock period definitions    
     parameter time clk_period1 = 10;
     parameter time clk_period2 = 16;
 

@@ -62,7 +62,7 @@ always_ff @( posedge write_clk or posedge rst ) begin : sequential_logic_write
     end    
 end
 
-always @(read_current_state, read_en, current_pos_read, current_data_out, current_pos_write) begin : read_comb_logic
+always @(read_current_state, read_en, current_pos_read, current_data_out, current_pos_write, current_data_in, write_current_state) begin : read_comb_logic
 
     case (read_current_state)
         R_EMPTY: begin
@@ -70,32 +70,52 @@ always @(read_current_state, read_en, current_pos_read, current_data_out, curren
 
             new_pos_read = current_pos_read;                    
             
-            if (read_en) begin 
-                
-                if (current_pos_read == current_pos_write) begin
+           /* if (read_en) begin 
+                    
+                    if (current_pos_read == current_pos_write) begin
+                        new_data_out = current_data_out;
+                        fifo_empty = 1;
+                        read_new_state = R_EMPTY;  
+                    end else begin
+                        new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
+                        fifo_empty = 0;
+                        read_new_state = READ_OP;
+                    end                
+                end else begin
                     new_data_out = current_data_out;
-                    fifo_empty = 1;
-                    read_new_state = R_EMPTY;  
-                end else begin
+                    if (current_pos_read == current_pos_write) begin
+                        fifo_empty = 1;
+                        read_new_state = R_EMPTY;  
+                    end else begin
+                        fifo_empty = 0;
+                        read_new_state = R_IDLE;
+                    end 
+
+            end*/
+            if (current_pos_read == current_pos_write) begin 
+                new_data_out = current_data_out;
+                fifo_empty = 1;
+                read_new_state = R_EMPTY; 
+                            
+            end else if (read_en) begin
                     new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
-                    fifo_empty = 0;
+                    fifo_empty = 0;//maybe not needed
                     read_new_state = READ_OP;
-                end                
-            end else begin
-                if (current_pos_read == current_pos_write) begin
-                    fifo_empty = 1;
-                    read_new_state = R_EMPTY;  
                 end else begin
-                    fifo_empty = 0;
-                    read_new_state = R_IDLE;
+                    fifo_empty = 0;//maybe not needed
+                    new_data_out = current_data_out;
+                    read_new_state = R_IDLE;                    
                 end 
 
             end
+
+
            
-        end
+    
         R_IDLE: begin
 
             new_data_out = current_data_out;
+            fifo_empty = 0;
             if (read_en) begin 
                 read_new_state = READ_OP;
             end else begin
@@ -108,7 +128,7 @@ always @(read_current_state, read_en, current_pos_read, current_data_out, curren
             
             new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
             
-
+            fifo_empty = 0;
             if (current_pos_read == (LENGTH-1)) begin 
                 new_pos_read = '0;
             end else begin 

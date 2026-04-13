@@ -31,12 +31,12 @@ R4 All data words accepted at the input are eventually received at the output
 */
 
 logic [WIDTH-1:0] d1;
-logic arbit_window, sampled_in_d1, sampled_out_d1, seen_read;
+logic arbit_window, sampled_in_d1, sampled_out_d1, incr, decr, w_hsk, r_hsk, seen_read;
 
 assume property ($stable(d1));
 assign w_hsk = write_en && !fifo_full; //original w_req && w_ack; my equivalent to w_ack will be !full
 assign r_hsk = read_en && !fifo_empty; //original r_req && r_ack; r_ack will be !empty
-assign seen_d1 = (data_in == d1) && w_hsk && !sampled_in_d1 && arbit_window;
+//assign seen_d1 = (data_in == d1) && w_hsk && !sampled_in_d1 && arbit_window; //unused
 assign incr = w_hsk && !sampled_in_d1;
 assign decr = r_hsk && !sampled_out_d1;
 
@@ -54,13 +54,16 @@ always @(posedge read_clk or posedge rst) begin: read_tracker
      sampled_out_d1 <= 1'b1;
     end
 end
-always @(posedge read_clk or posedge rst) begin : read_1clk_delay
+/*
+always @(posedge read_clk or posedge rst) begin : read_1clk_delay // this is not used?
     if (rst) begin
     seen_read <= 1'b0;
     end else if (r_hsk) begin
     seen_read <= 1'b1;
     end
 end
+*/
+
 logic [(p_width +1) : 0] w_count, r_count, tracking_counter;
 always @(posedge write_clk or posedge rst) begin: write_counter
     if (rst)begin
@@ -70,7 +73,7 @@ always @(posedge write_clk or posedge rst) begin: write_counter
     end
 end
 always @(posedge read_clk or posedge rst) begin: read_counter
-    if (!rst) begin
+    if (rst) begin
     r_count <= '0;
     end else begin
     r_count <= r_count + decr;
@@ -79,7 +82,7 @@ end
 
 logic must_read;
 assign tracking_counter = w_count - r_count;
-assign must_read = tracking_counter==1 && sampled_in_d1 && decr;
+assign must_read = (tracking_counter==1) && sampled_in_d1 && decr; // changed tracking from 1 to 0 to see what happens. seems like must read is activating in the wrong moment
 
 
 sequence reset_sequence;
@@ -98,7 +101,7 @@ write_en [*(LENGTH+1)] and
 ##[LENGTH:$] fifo_full
 endproperty
 
-property eventually_empty; ///not completely correct because it is biased to when the fifo gets completely empty
+property eventually_empty; ///not completely correct because it is biased to when the fifo goes form completely full to empty... it should be EFp sort of property
 read_en [*(LENGTH+1)] and
 !write_en [*(LENGTH+1)] |=>
 ##[1:$] fifo_empty
@@ -147,6 +150,13 @@ a_npwf: assert property (@(posedge write_clk) disable iff (rst) no_push_when_ful
 a_nrwe: assert property (@(posedge read_clk) disable iff (rst) no_pop_when_empty);
 //a_integrity: assert property (@(posedge read_clk) disable iff (rst) integrity); 
 a_integrity_paper: assert property (@(posedge read_clk) disable iff (rst) must_read |=> (data_out==d1)); //apparently there is a race condition in the design
+/*
+[x]
+// signal values
+t ##1 inst_fifo_properties/d1 == d555
+t ##1 inst_fifo_properties/data_out == 1
+*/
+a_liveness_paper: assert property (sampled_in_d1 |-> ##[0:$] sampled_out_d1);
 
 
 // TiDAL is giving counter examples with reset signal. I even tried to set the sequence with reset = 0. 

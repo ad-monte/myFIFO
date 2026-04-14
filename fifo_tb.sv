@@ -73,7 +73,6 @@ module fifo_tb;
     #20;
 
 
-
     $finish;
     end
 

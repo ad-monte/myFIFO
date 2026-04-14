@@ -20,10 +20,10 @@ module my_fifo #(
 
 
 logic [(LENGTH -1):0][(WIDTH -1):0] fifo_data;
-logic [(WIDTH -1):0] new_data_out, current_data_out, new_data_in, current_data_in;
+logic [(WIDTH -1):0] new_data_out, current_data_out, w_data, new_data_in, current_data_in;
 
 localparam int pos_width = $clog2(LENGTH);
-logic [(pos_width -1):0] new_pos_read,current_pos_read, new_pos_write, current_pos_write;
+logic [(pos_width -1):0] new_pos_read,current_pos_read, new_pos_write, current_pos_write, fill_status;
 
 typedef enum { R_EMPTY, R_IDLE, READ_OP} r_fifostates;
 typedef enum { W_FULL, W_IDLE, WRITE_OP} w_fifostates;
@@ -32,14 +32,20 @@ r_fifostates read_current_state, read_new_state;
 w_fifostates write_current_state, write_new_state;
 
 assign data_out = current_data_out;
-assign new_data_in = data_in;
+//assign new_data_in = data_in;
+
+/*always @ (current_pos_read, current_pos_write) begin:fill_counter
+
+
+end*/
 
 
 
 always_ff @( posedge read_clk or posedge rst ) begin : sequential_logic_read
     if (rst) begin
         current_pos_read <= 0;    
-        read_current_state <= R_EMPTY;        
+        read_current_state <= R_EMPTY; 
+        current_data_out <= 0; //for reset output is 0. in normal empty condition data out is the last read value      
         
     end else begin
         current_pos_read <= new_pos_read;
@@ -58,156 +64,194 @@ always_ff @( posedge write_clk or posedge rst ) begin : sequential_logic_write
     end else begin    
         current_pos_write <= new_pos_write;    
         write_current_state <= write_new_state;
-        current_data_in <= new_data_in;    
+        fifo_data[current_pos_write][(WIDTH -1):0] <= w_data;       
+
     end    
 end
 
-always @(read_current_state, read_en, current_pos_read, current_data_out, current_pos_write, current_data_in, write_current_state) begin : read_comb_logic
+always @(read_current_state, read_en, current_pos_read, current_data_out, current_pos_write, w_data, write_current_state) begin : read_comb_logic
 
     case (read_current_state)
         R_EMPTY: begin
-
-
-            new_pos_read = current_pos_read;                    
-            
-           /* if (read_en) begin 
-                    
-                    if (current_pos_read == current_pos_write) begin
-                        new_data_out = current_data_out;
-                        fifo_empty = 1;
-                        read_new_state = R_EMPTY;  
-                    end else begin
-                        new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
-                        fifo_empty = 0;
-                        read_new_state = READ_OP;
-                    end                
-                end else begin
-                    new_data_out = current_data_out;
-                    if (current_pos_read == current_pos_write) begin
-                        fifo_empty = 1;
-                        read_new_state = R_EMPTY;  
-                    end else begin
-                        fifo_empty = 0;
-                        read_new_state = R_IDLE;
-                    end 
-
-            end*/
+            //fifo_empty = 1; //this feels like the more correct one 
+          
             if (current_pos_read == current_pos_write) begin 
-                new_data_out = current_data_out;
-                fifo_empty = 1;
                 read_new_state = R_EMPTY; 
+                new_pos_read = current_pos_read; 
+                new_data_out = current_data_out;
+                fifo_empty = 1;              
+                
                             
             end else if (read_en) begin
-                    new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
-                    fifo_empty = 0;//maybe not needed
                     read_new_state = READ_OP;
-                end else begin
+                    new_pos_read = current_pos_read + 1;
+                    new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];                    
                     fifo_empty = 0;//maybe not needed
+                    
+                end else begin
+                    read_new_state = R_IDLE;
+                    new_pos_read = current_pos_read;                    
                     new_data_out = current_data_out;
-                    read_new_state = R_IDLE;                    
+                    fifo_empty = 0;//maybe not needed
+                                        
                 end 
-
-            end
-
-
-           
+        end          
     
         R_IDLE: begin
-
-            new_data_out = current_data_out;
+            
             fifo_empty = 0;
+
             if (read_en) begin 
                 read_new_state = READ_OP;
+                new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];  
+                
+                if (current_pos_read == (LENGTH-1)) begin //overflow logic
+                    new_pos_read = '0;
+                    end else begin 
+                    new_pos_read = current_pos_read + 1;
+                end             
+
             end else begin
                 read_new_state = R_IDLE;
+                new_pos_read = current_pos_read;                    
+                new_data_out = current_data_out;                
             end  
 
         end
-        READ_OP: begin
 
-            
-            new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
-            
-            fifo_empty = 0;
-            if (current_pos_read == (LENGTH-1)) begin 
-                new_pos_read = '0;
-            end else begin 
-                new_pos_read = current_pos_read + 1;
-            end
-            
-            if (read_en) begin
+        READ_OP: begin           
+                        
+            //fifo_empty = 0;
+
+           /* if (current_pos_read == current_pos_write) begin
+                read_new_state = R_EMPTY;
+                new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
+                fifo_empty = 1;//should i?                
+
+            end else*/ if (read_en) begin
+                read_new_state = READ_OP;
+                new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];  
+                fifo_empty = 0;
+                
+                if (current_pos_read == (LENGTH-1)) begin //overflow logic
+                    new_pos_read = '0;
+                    end else begin 
+                    new_pos_read = current_pos_read + 1;
+                end   
                 if (new_pos_read == current_pos_write) begin
                 read_new_state = R_EMPTY;
-                end else begin
-                read_new_state = READ_OP;
+                new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
+                fifo_empty = 0;
                 end
+
+
+
             end else begin
                 read_new_state = R_IDLE;
-            end  
+                new_pos_read = current_pos_read;                    
+                new_data_out = current_data_out;
+                fifo_empty = 0;  
+            end           
 
         end
 
         default: begin
             read_new_state = R_IDLE;
-
         end
+
     endcase
     
 end
 
-always @(write_current_state, data_in, current_data_in, write_en, current_pos_write, current_pos_read) begin : write_comb_logic
+always @(write_current_state, data_in, w_data, write_en, current_pos_write, current_pos_read) begin : write_comb_logic
 
     case (write_current_state)
     W_FULL: begin
         
-        fifo_data[current_pos_write][(WIDTH -1):0] = fifo_data[current_pos_write][(WIDTH -1):0];
-        new_pos_write = current_pos_write;
         
         if(current_pos_write == current_pos_read) begin
             fifo_full = 1;
             write_new_state = W_FULL;
+            w_data = fifo_data[current_pos_write][(WIDTH -1):0];
+            new_pos_write = current_pos_write;
         end else begin 
             fifo_full = 0;
-             if (write_en) begin
-            write_new_state = WRITE_OP;
+
+            if (write_en) begin
+            
+            write_new_state = WRITE_OP;   
+            w_data = data_in;  
+            
+            if (current_pos_write == (LENGTH-1)) begin //wrap around
+            new_pos_write = '0;
+            end else begin 
+                new_pos_write = current_pos_write + 1;
+            end
+
             end else begin
                 write_new_state = W_IDLE;
+                new_pos_write = current_pos_write; 
+                w_data = fifo_data[current_pos_write][(WIDTH -1):0];  
+
             end 
-        end        
+        end       
 
     end
 
-    W_IDLE: begin   
+    W_IDLE: begin     
         
-        fifo_data[current_pos_write][(WIDTH -1):0] = fifo_data[current_pos_write][(WIDTH -1):0];       
-        new_pos_write = current_pos_write;      
         fifo_full = 0;
         if (write_en) begin            
-            write_new_state = WRITE_OP;           
+            write_new_state = WRITE_OP;   
+            w_data = data_in;     
+            
+            if (current_pos_write == (LENGTH-1)) begin //wrap around
+            new_pos_write = '0;
+            end else begin 
+                new_pos_write = current_pos_write + 1;
+            end    
+
         end else begin
             write_new_state = W_IDLE;
-        end        
+            new_pos_write = current_pos_write; 
+            w_data = fifo_data[current_pos_write][(WIDTH -1):0];    
+        end    
 
     end
 
     WRITE_OP: begin        
-        fifo_data[current_pos_write][(WIDTH -1):0] = current_data_in;
-        
-        if (current_pos_write == (LENGTH-1)) begin 
-            new_pos_write = '0;
-        end else begin 
-            new_pos_write = current_pos_write + 1;
-        end
+        //fifo_data[current_pos_write][(WIDTH -1):0] = current_data_in;
 
-        if (write_en) begin
-            if(new_pos_write == current_pos_read) begin
-                write_new_state = W_FULL;        
-                end else begin
-                write_new_state = WRITE_OP;                
+       /* if(current_pos_write == current_pos_read) begin
+            fifo_full = 1;
+            write_new_state = W_FULL;
+            w_data = fifo_data[current_pos_write][(WIDTH -1):0];
+        end else */ if (write_en) begin
+            fifo_full = 0;
+            write_new_state = WRITE_OP;   
+            w_data = data_in;     
+            
+            if (current_pos_write == (LENGTH-1)) begin //wrap around
+            new_pos_write = '0;
+            end else begin 
+                new_pos_write = current_pos_write + 1;
             end
+
+            if(new_pos_write == current_pos_read) begin
+            fifo_full = 0;
+            write_new_state = W_FULL;
+            w_data = data_in;
+            end
+
         end else begin
+            fifo_full = 0;
             write_new_state = W_IDLE;
-        end 
+            new_pos_write = current_pos_write; 
+            w_data = fifo_data[current_pos_write][(WIDTH -1):0];  
+
+
+        end
+ 
     end    
     default: begin
         write_new_state = W_IDLE;

@@ -84,9 +84,21 @@ always @(read_current_state, read_en, current_pos_read, current_data_out, curren
                             
             end else if (read_en) begin
                     read_new_state = READ_OP;
-                    new_pos_read = current_pos_read + 1;
+                    //new_pos_read = current_pos_read + 1;
                     new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];                    
                     fifo_empty = 0;//maybe not needed
+
+                    if (current_pos_read == (LENGTH-1)) begin //overflow logic
+                    new_pos_read = '0;
+                    end else begin 
+                    new_pos_read = current_pos_read + 1;
+                    end   
+
+                    if (new_pos_read == current_pos_write) begin ///may not be necesary??
+                    read_new_state = R_EMPTY;
+                    new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
+                    fifo_empty = 0;
+                    end
                     
                 end else begin
                     read_new_state = R_IDLE;
@@ -109,7 +121,13 @@ always @(read_current_state, read_en, current_pos_read, current_data_out, curren
                     new_pos_read = '0;
                     end else begin 
                     new_pos_read = current_pos_read + 1;
-                end             
+                end  
+
+                if (new_pos_read == current_pos_write) begin
+                    read_new_state = R_EMPTY;
+                    new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
+                    fifo_empty = 0;
+                end          
 
             end else begin
                 read_new_state = R_IDLE;
@@ -188,6 +206,12 @@ always @(write_current_state, data_in, w_data, write_en, current_pos_write, curr
                 new_pos_write = current_pos_write + 1;
             end
 
+            if(new_pos_write == current_pos_read) begin //doesnt feel correct bc now there are two transition conditiosn to full from itself
+            
+            write_new_state = W_FULL;
+            w_data = data_in;
+            end
+
             end else begin
                 write_new_state = W_IDLE;
                 new_pos_write = current_pos_write; 
@@ -209,7 +233,13 @@ always @(write_current_state, data_in, w_data, write_en, current_pos_write, curr
             new_pos_write = '0;
             end else begin 
                 new_pos_write = current_pos_write + 1;
-            end    
+            end   
+
+            if(new_pos_write == current_pos_read) begin //transition to full
+            fifo_full = 0;
+            write_new_state = W_FULL;
+            w_data = data_in;
+            end 
 
         end else begin
             write_new_state = W_IDLE;
@@ -237,7 +267,7 @@ always @(write_current_state, data_in, w_data, write_en, current_pos_write, curr
                 new_pos_write = current_pos_write + 1;
             end
 
-            if(new_pos_write == current_pos_read) begin
+            if(new_pos_write == current_pos_read) begin //could do or current pos_write == current pos_read or add if outside
             fifo_full = 0;
             write_new_state = W_FULL;
             w_data = data_in;

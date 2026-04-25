@@ -140,6 +140,12 @@ read_en ##1 data_out == $past(data_in,2);
 
 endproperty
 
+property no_empty_and_full;
+
+fifo_empty |-> !fifo_full
+
+endproperty
+
 
 
 a_reset: assert property (@(posedge read_clk) reset);
@@ -157,6 +163,8 @@ t ##1 inst_fifo_properties/d1 == d555
 t ##1 inst_fifo_properties/data_out == 1
 */
 a_liveness_paper: assert property (sampled_in_d1 |-> ##[0:$] sampled_out_d1);
+
+a_empty_and_full: assert property (@(posedge read_clk) disable iff(rst) no_empty_and_full);
 
 
 // TiDAL is giving counter examples with reset signal. I even tried to set the sequence with reset = 0. 

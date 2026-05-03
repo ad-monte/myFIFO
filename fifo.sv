@@ -73,7 +73,7 @@ always_ff @( posedge write_clk or posedge rst ) begin : sequential_logic_write
     end    
 end
 
-always @(read_current_state, read_en, current_pos_read, current_data_out, current_pos_write, w_data, write_current_state) begin : read_comb_logic
+always @(read_current_state, read_en, current_pos_read, current_data_out, current_pos_write, w_data, write_current_state, w_wrap, r_wrap) begin : read_comb_logic
 
     case (read_current_state)
         R_EMPTY: begin
@@ -101,7 +101,7 @@ always @(read_current_state, read_en, current_pos_read, current_data_out, curren
                     new_pos_read = current_pos_read + 1;                    
                     end   
 
-                    if ((new_pos_read == current_pos_write) && (r_wrap==w_wrap))begin ///may not be necesary??
+                    if ((new_pos_read == current_pos_write) && (next_r_wrap==w_wrap))begin ///may not be necesary??
                     read_new_state = R_EMPTY;
                     new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
                     fifo_empty = 0;                    
@@ -132,7 +132,7 @@ always @(read_current_state, read_en, current_pos_read, current_data_out, curren
                     new_pos_read = current_pos_read + 1;                    
                 end  
 
-                if ((new_pos_read == current_pos_write) && (r_wrap==w_wrap)) begin
+                if ((new_pos_read == current_pos_write) && (next_r_wrap==w_wrap)) begin
                     read_new_state = R_EMPTY;
                     new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
                     fifo_empty = 0;
@@ -167,7 +167,7 @@ always @(read_current_state, read_en, current_pos_read, current_data_out, curren
                     end else begin 
                     new_pos_read = current_pos_read + 1;                    
                 end   
-                if ((new_pos_read == current_pos_write) && (r_wrap==w_wrap)) begin
+                if ((new_pos_read == current_pos_write) && (next_r_wrap==w_wrap)) begin
                 read_new_state = R_EMPTY;
                 new_data_out [(WIDTH -1):0] = fifo_data[current_pos_read][(WIDTH -1):0];
                 fifo_empty = 0;
@@ -192,7 +192,7 @@ always @(read_current_state, read_en, current_pos_read, current_data_out, curren
     
 end
 
-always @(write_current_state, data_in, w_data, write_en, current_pos_write, current_pos_read) begin : write_comb_logic
+always @(write_current_state, data_in, w_data, write_en, current_pos_write, current_pos_read, r_wrap, w_wrap) begin : write_comb_logic
 
     case (write_current_state)
     W_FULL: begin
@@ -219,7 +219,7 @@ always @(write_current_state, data_in, w_data, write_en, current_pos_write, curr
                 new_pos_write = current_pos_write + 1;                
             end
 
-            if ((new_pos_write == current_pos_read) && (w_wrap != r_wrap)) begin //doesnt feel correct bc now there are two transition conditiosn to full from itself
+            if ((new_pos_write == current_pos_read) && (next_w_wrap != r_wrap)) begin //doesnt feel correct bc now there are two transition conditiosn to full from itself
             
             write_new_state = W_FULL;
             w_data = data_in;
@@ -250,7 +250,7 @@ always @(write_current_state, data_in, w_data, write_en, current_pos_write, curr
                 new_pos_write = current_pos_write + 1;                
             end   
 
-            if((new_pos_write == current_pos_read) && (w_wrap != r_wrap))  begin //transition to full
+            if((new_pos_write == current_pos_read) && (next_w_wrap != r_wrap))  begin //transition to full
             fifo_full = 0;
             write_new_state = W_FULL;
             w_data = data_in;
@@ -285,7 +285,7 @@ always @(write_current_state, data_in, w_data, write_en, current_pos_write, curr
                 new_pos_write = current_pos_write + 1;                
             end
 
-            if((new_pos_write == current_pos_read) && (w_wrap != r_wrap))  begin //could do or current pos_write == current pos_read or add if outside
+            if((new_pos_write == current_pos_read) && (next_w_wrap != r_wrap))  begin //could do or current pos_write == current pos_read or add if outside
             fifo_full = 0; //it was 0
             write_new_state = W_FULL;
             w_data = data_in;// its empty it should not write

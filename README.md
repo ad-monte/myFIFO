@@ -16,7 +16,7 @@ Some properties to verify would be:
 
 ### RTL Bugs found after first commit
 
-1. Because there are two different clocks, the reset sequence triggers at different times. One condition would be to assert the reset signal long enough so that both clock domains can correctly assert it, but I found it more practical and maybe even safer to implement an asynchronous reset.
+1. Because there are two different clocks, the reset sequence triggers at different times. One condition would be to assert the reset signal long enough so that both clock domains can correctly assert it, but I found it more practical and maybe even safer to implement an asynchronous reset. I could have also implemented some logic to put an internal reset signal down when reset is asserted in both domains and keep it synchronous.
 2. Read timing was not correct. I rearranged the state transitions and moved data assignmet to memory into sequential logic.
 3. After changes done in **2.** the Empty and full signals were not raising correctly when a write was done in the last position. I had to add another transition from IDLE to FULL.
 4. EMPTY and FULL can overlap. I wanted to avoid the generic, yet elegant, solution of adding an extra bit to the position indicator pointer just see how I would have approached the problem by myself. I thought I could just avoid it by controlling the state transitions carefully or adding more states but at this point I will just implement it.

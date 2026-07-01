@@ -34,11 +34,11 @@ module fifo_tb;
     initial begin 
     
     rst = 1;
-    #25;
-    rst = 0;
     data_in = 16'h0001;
     read_en = 0;
     write_en = 0;
+    #25;
+    rst = 0;
     #15;
     //................Write buffer with 3 values
     write_en = 1;

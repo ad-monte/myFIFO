@@ -9,7 +9,7 @@ module my_fifo #(
     parameter int unsigned LENGTH = 8
 )(
     input logic read_clk, write_clk,
-    input logic rst,
+    input logic resetn,
     input logic read_en,
     input logic write_en,
     input logic [(WIDTH -1):0] data_in,
@@ -23,7 +23,6 @@ logic [(LENGTH -1):0][(WIDTH -1):0] fifo_data;
 logic [(WIDTH -1):0] new_data_out, current_data_out, w_data, current_data_in;
 
 localparam int pos_width = $clog2(LENGTH);
-//logic [(pos_width -1):0] new_pos_read,current_pos_read, new_pos_write, current_pos_write, fill_status;
 logic [pos_width:0] new_pos_read,current_pos_read, new_pos_write, current_pos_write, current_rpos_gray, current_wpos_gray, current_rpos_sync, current_wpos_sync;
 
 
@@ -37,45 +36,42 @@ w_fifostates write_current_state, write_new_state;
 
 assign data_out = current_data_out;
 
-//combinational assign to current pos bit 
-assign r_wrap = current_pos_read[pos_width];
-assign w_wrap = current_pos_write[pos_width];
 
 assign current_rpos_gray = bin2gray(current_pos_read);
 assign current_wpos_gray = bin2gray(current_pos_write);
 
+//combinational assign to current pos bit 
+assign r_wrap = current_pos_read[pos_width];
+assign w_wrap = current_pos_write[pos_width];
+
+//logic resetn;
+//assign resetn = !rst;
+
 synchronizer #(.NUM_FF(2), .RESET_VALUE('0), .DATA_WIDTH(pos_width+1)) write_sync (
-    .resetn(rst),.clk(read_clk),.data_in(current_wpos_gray),.data_out(current_wpos_sync)); //clocks must be from opposite domain.
+    .resetn(resetn),.clk(read_clk),.data_in(current_wpos_gray),.data_out(current_wpos_sync)); //clocks must be from opposite domain.
 
 synchronizer #(.NUM_FF(2), .RESET_VALUE('0), .DATA_WIDTH(pos_width+1)) read_sync (
-    .resetn(rst),.clk(write_clk),.data_in(current_rpos_gray),.data_out(current_rpos_sync)); //clodks must be from opposite domain.
+    .resetn(resetn),.clk(write_clk),.data_in(current_rpos_gray),.data_out(current_rpos_sync)); //clodks must be from opposite domain.
 
 
-function logic [(pos_width-1):0] bin2gray(input logic [(pos_width-1):0] binary);
-    logic [(pos_width-1):0] gray;
+function logic [pos_width:0] bin2gray(input logic [pos_width:0] binary);
+    logic [pos_width:0] gray;
     gray = binary ^ (binary>>1);
     return gray;
 endfunction
 
-/*function logic [(pos_width-1):0] gray2bin(input logic [(pos_width-1):0] gray);
-    logic [(pos_width-1):0] binary;
-    binary = gray;
-    for (int i = pos_width-2; i >= 0; i--) begin
-        binary[i] = binary[i+1] ^ gray[i];
-    end
-    return binary;
-endfunction*/
-
 
 //combinational assignment of full and empty signals
 
-assign fifo_full = (current_pos_write[pos_width-1:0] == current_pos_read[pos_width-1:0]) && (r_wrap != w_wrap);           //(bin2gray(current_pos_write) == current_rpos_sync);
-assign fifo_empty = current_pos_write == current_pos_read;       //(current_pos_read == current_pos_write) && (r_wrap == w_wrap);
+//assign fifo_full = (current_pos_write[pos_width-1:0] == current_pos_read[pos_width-1:0]) && (r_wrap != w_wrap);           
+assign fifo_full = (current_wpos_gray[pos_width] != current_rpos_sync[pos_width]) && (current_wpos_gray[pos_width-1] != current_rpos_sync[pos_width-1]) && (current_wpos_gray[pos_width-2:0] == current_rpos_sync[pos_width-2:0]);  //gray code comparison for full condition
+
+//assign fifo_empty = current_pos_write == current_pos_read;   //(bin2gray(current_pos_write) == current_rpos_sync);    
+assign fifo_empty = current_rpos_gray == current_wpos_sync;  //gray code comparison for empty condition
 
 
-
-always_ff @( posedge read_clk or posedge rst ) begin : sequential_logic_read
-    if (rst) begin
+always_ff @( posedge read_clk or negedge resetn ) begin : sequential_logic_read
+    if (!resetn) begin
         current_pos_read <= 0;    
         read_current_state <= R_IDLE; 
         current_data_out <= 0; //for reset output is 0. in normal empty condition data out is the last read value      
@@ -87,8 +83,8 @@ always_ff @( posedge read_clk or posedge rst ) begin : sequential_logic_read
     end    
 end
 
-always_ff @( posedge write_clk or posedge rst ) begin : sequential_logic_write
-    if (rst) begin    
+always_ff @( posedge write_clk or negedge resetn ) begin : sequential_logic_write
+    if (!resetn) begin    
     current_pos_write <= '0;    
     write_current_state <= W_IDLE;
     current_data_in <= '0;///should it tho?

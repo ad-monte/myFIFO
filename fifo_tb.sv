@@ -19,7 +19,7 @@ module fifo_tb;
     ) dut(
         .read_clk(read_clk),
         .write_clk(write_clk),
-        .rst(rst),
+        .resetn(rst),
         .read_en(read_en),
         .write_en(write_en),
         .data_in(data_in),
@@ -33,12 +33,12 @@ module fifo_tb;
 
     initial begin 
     
-    rst = 1;
+    rst = 0;
     data_in = 16'h0001;
     read_en = 0;
     write_en = 0;
     #25;
-    rst = 0;
+    rst = 1;
     #15;
     //................Write buffer with 3 values
     write_en = 1;
@@ -61,12 +61,12 @@ module fifo_tb;
     read_en = 1; 
     #100;
     //...............Retry reset and write
-    rst = 1;
+    rst = 0;
     data_in = 16'h0001;
     read_en = 0;
     write_en = 0;
     #25;
-    rst = 0;    
+    rst = 1;    
     #15;
     //................Write buffer with 3 values
     read_en = 1;
